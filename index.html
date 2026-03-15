@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+  <meta charset="UTF-8">
+  <title>Solana Basic Token Creator - Fixed</title>
+  <style>
+    body { font-family: Arial; background: #0d1117; color: #c9d1d9; padding: 20px; }
+    input, select, button { padding: 10px; margin: 8px 0; width: 320px; background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; }
+    button { background: #238636; border: none; color: white; cursor: pointer; font-weight: bold; }
+    button:hover { background: #2ea043; }
+    #status { margin-top: 15px; padding: 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; white-space: pre-wrap; min-height: 80px; }
+  </style>
+</head>
+<body>
+  <h2>Basic Solana Token Create (No Image, No Metadata)</h2>
+  <p>Devnet లో free. Phantom wallet → Settings → Change Network → Devnet select చేయి.<br>Airdrop SOL: https://faucet.solana.com (0.1+ SOL కావాలి)</p>
+  <p><strong>Button press చేసిన తర్వాత F12 → Console చూడు if error.</strong></p>
+
+  <label>Network:</label>
+  <select id="network">
+    <option value="devnet">Devnet (Free)</option>
+    <option value="mainnet">Mainnet (Fees)</option>
+  </select>
+
+  <label>Decimals (0-9):</label>
+  <input id="decimals" type="number" value="9" min="0" max="9">
+
+  <label>Supply (tokens):</label>
+  <input id="supply" type="number" value="100000000000">
+
+  <button onclick="createToken()">Create Basic Token Mint</button>
+
+  <div id="status">Status: Ready... Phantom connect అవ్వాలి.</div>
+
+  <script src="https://unpkg.com/@solana/web3.js@1.95.3/lib/index.iife.min.js"></script>
+  <script type="module">
+    import * as spl from 'https://cdn.jsdelivr.net/npm/@solana/spl-token@0.4.8/+esm';
+
+    window.spl = spl;  // Make it global for non-module script if needed
+
+    async function createToken() {
+      const status = document.getElementById('status');
+      status.innerText = 'Starting... Check console if stuck.';
+
+      try {
+        if (!window.solana?.isPhantom) {
+          status.innerText = 'Error: Phantom Wallet install చేయి!';
+          return;
+        }
+
+        await window.solana.connect();
+        const payer = window.solana.publicKey;
+        status.innerText = `Wallet: ${payer.toBase58().slice(0,6)}...`;
+
+        const net = document.getElementById('network').value;
+        const conn = new solanaWeb3.Connection(net === 'devnet' ? 'https://api.devnet.solana.com' : 'https://api.mainnet-beta.solana.com', 'confirmed');
+
+        const bal = await conn.getBalance(payer);
+        if (bal < 0.05 * solanaWeb3.LAMPORTS_PER_SOL) {
+          status.innerText += '\nLow SOL! Airdrop from faucet.';
+          return;
+        }
+
+        const decimals = Number(document.getElementById('decimals').value) || 9;
+        const supply = BigInt(document.getElementById('supply').value || 1000000000) * (10n ** BigInt(decimals));
+
+        status.innerText += '\nCreating mint...';
+
+        const mint = await spl.createMint(
+          conn,
+          window.solana,  // payer + signer
+          payer,
+          null,
+          decimals,
+          undefined,
+          undefined,
+          spl.TOKEN_2022_PROGRAM_ID
+        );
+
+        status.innerText += `\nMint created: ${mint.toBase58()}`;
+
+        const ata = await spl.getOrCreateAssociatedTokenAccount(
+          conn,
+          window.solana,
+          mint,
+          payer,
+          false,
+          'confirmed',
+          undefined,
+          spl.TOKEN_2022_PROGRAM_ID
+        );
+
+        await spl.mintTo(
+          conn,
+          window.solana,
+          mint,
+          ata.address,
+          payer,
+          supply,
+          [],
+          undefined,
+          spl.TOKEN_2022_PROGRAM_ID
+        );
+
+        status.innerText = `Success! Mint: ${mint.toBase58()}\n(Phantom లో name/symbol show అవ్వదు - metadata లేదు)`;
+        status.innerHTML += `<br><a href="https://solscan.io/token/${mint.toBase58()}?cluster=${net}" style="color:#58a6ff">Solscan Link</a>`;
+
+      } catch (err) {
+        status.innerText = 'Error: ' + (err.message || err) + '\nConsole చూడు (F12)';
+        console.error('Detailed error:', err);
+      }
+    }
+  </script>
+</body>
+</html>
